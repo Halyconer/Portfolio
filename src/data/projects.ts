@@ -31,6 +31,16 @@ export const projects: Project[] = [
     },
     {
         n: '03',
+        title: 'Training Load Dashboard',
+        kind: 'Health Data',
+        year: '2026',
+        tagline: 'One load number across every sport.',
+        blurb: 'Self-hosted dashboard that merges Hevy lifting logs with manually logged sports, scores session load, per-muscle strain and injury risk, and gets a weekly coaching note from Claude.',
+        stack: ['Python', 'Flask', 'PostgreSQL'],
+        url: 'https://training.adrianeddy.com/demo?from=projects',
+    },
+    {
+        n: '04',
         title: 'Algorithmic Trading System',
         kind: 'Trading',
         year: '2026',
@@ -49,7 +59,7 @@ export const projects: Project[] = [
     //     url: 'https://github.com/thompgt/black-scholes',
     // },
     {
-        n: '04',
+        n: '05',
         title: 'NYU BioKind — Tech Lead',
         kind: 'Leadership',
         year: '2024-26',
