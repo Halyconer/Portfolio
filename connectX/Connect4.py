@@ -4,7 +4,7 @@ import time
 import numpy as np
 from scipy.signal import convolve2d
 
-from scoring import minimax
+from scoring import choose_move
 
 """
 Connect4 initial game implementation with the goal of implementing a basic minmax-based AI.
@@ -105,9 +105,8 @@ class Connect4:
 
             # AI decision making
             elif self.turn == 1:
-                col = minimax(self.board, 4, True)[
-                    0
-                ]  # AI selects a column using minimax algorithm
+                # AI selects a column with time-bounded iterative deepening
+                col = choose_move(self.board)[0]
                 print(f"AI is making a move...")
                 print(f"AI selects column {col}")
 

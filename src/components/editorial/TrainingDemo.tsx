@@ -5,7 +5,7 @@ import { Card } from '../ui/Card'
 export function TrainingDemo() {
     return (
         <Card
-            title="Check my training load!"
+            title="Check out my workout app please"
             aside={
                 <span className="text-xs text-muted whitespace-nowrap">
                     Shared demo account
@@ -43,19 +43,13 @@ export function TrainingDemo() {
 
                 <div className="text-base text-ink-soft leading-[1.6]">
                     <p className="m-0">
-                        The dashboard I train by. It logs lifting from Hevy
-                        alongside wrestling, rugby and tennis, then tracks load
-                        across all of them: the acute-to-chronic ratio, weekly
-                        strain, and which muscles are running hot. Claude writes
-                        a coaching note on it every week.
+                        The workout dashboard I built and now use. It logs
+                        lifting from Hevy alongside wrestling, rugby and tennis,
+                        then tracks training load across all of them.
                     </p>
                     <p className="mt-4 mb-0 text-sm text-muted">
                         The link signs you straight into a demo account with
-                        eight weeks of made-up training. Edit anything; it
-                        resets every night.
-                    </p>
-                    <p className="mt-4 mb-0 text-label">
-                        Flask · PostgreSQL · Raspberry Pi
+                        eight weeks of made-up training.
                     </p>
                 </div>
             </div>

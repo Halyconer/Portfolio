@@ -79,9 +79,9 @@ def make_move():
 
     ai_col = None
     if not game.game_over and game.turn == 1:
-        from scoring import minimax
+        from scoring import choose_move
 
-        ai_col = minimax(game.board, 4, True)[0]
+        ai_col = choose_move(game.board)[0]
 
         if game.is_valid(ai_col):
             ai_row = game.next_open(ai_col)

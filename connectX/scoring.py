@@ -1,7 +1,15 @@
 import copy
 import random
+import time
 
 import numpy as np
+
+MAX_DEPTH = 6
+TIME_LIMIT_SECONDS = 2.5
+
+
+class SearchTimeout(Exception):
+    """Raised inside minimax when the wall-clock deadline has passed."""
 
 
 def minimax(
@@ -10,6 +18,7 @@ def minimax(
     maximizing_player: bool,
     alpha: float = float("-inf"),
     beta: float = float("inf"),
+    deadline: float | None = None,
 ) -> tuple:
     """
     Remember how minimax works: The algorithm recursively explores all possible moves up to a certain depth. It picks a maximizing move,
@@ -17,7 +26,13 @@ def minimax(
 
     The algorithm will then return a score of the board state for the maximizing player. If the maximizing player is the AI, it will return a positive score for a win,
     a negative score for a loss, and 0 for a draw.
+
+    If deadline (a time.monotonic() timestamp) is set, the search aborts with
+    SearchTimeout once it passes. choose_move() uses this to keep latency bounded.
     """
+    if deadline is not None and time.monotonic() > deadline:
+        raise SearchTimeout
+
     valid_positions = get_valid_moves(board)
 
     if is_terminal_node(board) or depth == 0:
@@ -29,14 +44,11 @@ def minimax(
             else:
                 return (None, 0)  # Game is a draw
         else:  # Depth limit reached
-            return (
-                None,
-                (
-                    score_position(board, 2)
-                    if maximizing_player
-                    else score_position(board, 1)
-                ),
-            )
+            # Always evaluate from the AI's perspective (piece 2) so the score
+            # means the same thing in both branches. Conditioning on whose turn
+            # it is at the horizon silently inverts the search at odd depths
+            # (e.g. depth 5 picks a corner column on an empty board).
+            return None, score_position(board, 2)
 
     if maximizing_player:
         column = random.choice(
@@ -49,7 +61,7 @@ def minimax(
             board_copy = board.copy()
             board_copy[row][col] = 2  # AI's piece
 
-            new_eval = minimax(board_copy, depth - 1, False, alpha, beta)[1]
+            new_eval = minimax(board_copy, depth - 1, False, alpha, beta, deadline)[1]
 
             if new_eval > max_eval:
                 max_eval = new_eval
@@ -81,7 +93,7 @@ def minimax(
             board_copy = board.copy()
             board_copy[row][col] = 1  # Player's piece
 
-            new_eval = minimax(board_copy, depth - 1, True, alpha, beta)[1]
+            new_eval = minimax(board_copy, depth - 1, True, alpha, beta, deadline)[1]
 
             if new_eval < min_eval:
                 min_eval = new_eval
@@ -94,6 +106,37 @@ def minimax(
         return column, min_eval  # final return statement
 
 
+def choose_move(
+    board: np.ndarray,
+    max_depth: int = MAX_DEPTH,
+    time_limit: float = TIME_LIMIT_SECONDS,
+) -> tuple:
+    """
+    Pick the AI's column with iterative deepening.
+
+    Searches depth 2, 4, ... max_depth and keeps the move from the last
+    completed search. If a deeper search runs out of time, we fall back to the
+    previous depth's move, so the bot never blows its latency budget on a hard
+    position. A forced win/loss ends the deepening early.
+    """
+    if is_terminal_node(board):
+        return minimax(board, 0, True)  # mirrors the old terminal-board contract
+
+    deadline = time.monotonic() + time_limit
+    best_move, best_score = get_valid_moves(board)[0], 0  # center-most fallback
+
+    for depth in range(2, max_depth + 1, 2):
+        try:
+            move, score = minimax(board, depth, True, deadline=deadline)
+        except SearchTimeout:
+            break
+        best_move, best_score = move, score
+        if score in (float("inf"), float("-inf")):
+            break  # forced result; deeper search can't change it
+
+    return best_move, best_score
+
+
 def is_terminal_node(board):
     return (
         check_win(board, 1) or check_win(board, 2) or len(get_valid_moves(board)) == 0
@@ -102,7 +145,11 @@ def is_terminal_node(board):
 
 def get_valid_moves(board):
     ROW_COUNT, COL_COUNT = board.shape
-    return [c for c in range(COL_COUNT) if board[ROW_COUNT - 1][c] == 0]
+    valid = [c for c in range(COL_COUNT) if board[ROW_COUNT - 1][c] == 0]
+    # Search center-out: central columns are the strongest and give
+    # alpha-beta the tightest bounds early, which prunes far more of the
+    # tree. This only affects search order and how ties are broken.
+    return sorted(valid, key=lambda c: abs(c - COL_COUNT // 2))
 
 
 def next_open_row(board, col):
@@ -114,25 +161,30 @@ def next_open_row(board, col):
 
 
 def check_win(board, piece):
-    """Check if the given piece has won using convolution"""
-    from scipy.signal import convolve2d
+    """Check if the given piece has won, by AND-ing shifted board masks.
 
-    # Convert board to binary for the piece
-    player_board = (board == piece).astype(int)
+    Equivalent to the old convolution version but much faster: minimax calls
+    this at every node, and scipy's convolve2d was the single hottest call.
+    """
+    # Numpy creates a boolean mask
+    pieces = board == piece
 
-    # Define Kernels the same way as in Connect4.py
-    kernels = [
-        np.array([[1, 1, 1, 1]]),  # Horizontal
-        np.array([[1], [1], [1], [1]]),  # Vertical
-        np.eye(4, dtype=int),  # Positive diagonal
-        np.fliplr(np.eye(4, dtype=int)),  # Negative diagonal
-    ]
-
-    # Check each pattern
-    for kernel in kernels:
-        overlap = convolve2d(player_board, kernel, mode="valid")
-        if np.any(overlap >= 4):
-            return True
+    # Horizontal
+    if np.any(pieces[:, :-3] & pieces[:, 1:-2] & pieces[:, 2:-1] & pieces[:, 3:]):
+        return True
+    # Vertical
+    if np.any(pieces[:-3, :] & pieces[1:-2, :] & pieces[2:-1, :] & pieces[3:, :]):
+        return True
+    # Positive diagonal
+    if np.any(
+        pieces[:-3, :-3] & pieces[1:-2, 1:-2] & pieces[2:-1, 2:-1] & pieces[3:, 3:]
+    ):
+        return True
+    # Negative diagonal
+    if np.any(
+        pieces[:-3, 3:] & pieces[1:-2, 2:-1] & pieces[2:-1, 1:-2] & pieces[3:, :-3]
+    ):
+        return True
     return False
 
 
